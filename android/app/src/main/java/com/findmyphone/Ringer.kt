@@ -28,6 +28,9 @@ object Ringer {
     private const val NOTIFICATION_ID = 1001
     private const val RING_DURATION_MS = 10_000L
     private const val WAKE_LOCK_DURATION_MS = 15_000L
+    private const val VOLUME_PREFS = "findmyphone_ring_volume"
+    private const val KEY_RESTORE_PENDING = "restore_pending"
+    private const val KEY_PREVIOUS_VOLUME = "previous_alarm_volume"
     private val VIBRATION_PATTERN = longArrayOf(0, 600, 300, 600, 300)
 
     private val handler = Handler(Looper.getMainLooper())
@@ -70,6 +73,7 @@ object Ringer {
         active = true
         finishCallback = onFinished
         acquireWakeLock(app)
+        boostAlarmVolume(app)
         startSound(app)
         startVibration(app)
         showNotification(app, source)
@@ -86,6 +90,39 @@ object Ringer {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun boostAlarmVolume(context: Context) {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        if (audio.isVolumeFixed) return
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        val previous = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        context.getSharedPreferences(VOLUME_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_RESTORE_PENDING, true)
+            .putInt(KEY_PREVIOUS_VOLUME, previous)
+            .apply()
+        if (previous < max) {
+            @Suppress("DEPRECATION")
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, max, 0)
+        }
+    }
+
+    /** Called on app start too, so a killed ringing process cannot leave the alarm stream at max. */
+    fun restoreVolumeIfNeeded(context: Context) {
+        val prefs = context.getSharedPreferences(VOLUME_PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_RESTORE_PENDING, false)) return
+        val previous = prefs.getInt(KEY_PREVIOUS_VOLUME, -1)
+        prefs.edit().putBoolean(KEY_RESTORE_PENDING, false).apply()
+        if (previous >= 0) setAlarmVolume(context, previous)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setAlarmVolume(context: Context, index: Int) {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        if (audio.isVolumeFixed) return
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, index.coerceIn(0, max), 0)
     }
 
     private fun startSound(context: Context) {
@@ -194,6 +231,7 @@ object Ringer {
         wakeLock?.runCatching { if (isHeld) release() }
         wakeLock = null
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        restoreVolumeIfNeeded(context)
 
         active = false
         val callback = finishCallback
