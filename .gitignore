@@ -1,0 +1,19 @@
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+
+# Backend runtime data and secrets (never commit)
+backend/data/
+backend/node_modules/
+backend/.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Local assistant/session data
+.workbuddy/

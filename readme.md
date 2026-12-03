@@ -191,7 +191,7 @@ interface CommandRecord {
 
 ---
 
-## 9. 控制面板现状
+## 9. 控制面板现状（早期 Quick App 设计，已被第 10 节实现替代）
 
 网页控制面板（已构建，Quick App）目前包含：
 - 设备列表：在线状态点、最后心跳时间、电量、配对码展示
@@ -201,3 +201,82 @@ interface CommandRecord {
 - 每 5 秒自动轮询刷新设备和指令状态
 
 后续如果要支持"闹钟轮询兜底"路径，需要新增一个轻量 HTTP 接口供手机端调用（见第4.2节），短信触发路径则完全独立于这个网页应用，不需要额外开发网页端功能。
+
+---
+
+## 10. 当前实现（按 PLAN.md 阶段 0–6 落地）
+
+本仓库已包含三个独立模块，短信主路径不依赖任何云服务：
+
+```text
+findmyphone/
+├── android/    Kotlin 原生 App：短信接收、统一响铃、闹钟轮询兜底
+├── backend/    零依赖 Node.js HTTP 服务：设备/指令 API + 静态托管面板
+├── panel/      原生 HTML/CSS/JS 控制面板（由 backend 直接托管）
+├── readme.md
+└── PLAN.md
+```
+
+### 10.1 快速开始
+
+1. 启动后端：`cd backend && npm start`，浏览器访问 `http://localhost:8787`。
+2. 手机安装 `android/app/build/outputs/apk/debug/app-debug.apk`（构建见 `android/README.md`）。
+3. 在 App 中查看设备 ID 与安全码，授予短信与通知权限；需要兜底时填写 API 基址（同一局域网可用 `http://<电脑IP>:8787/api`，公网建议 HTTPS 反代）。
+4. 在控制面板注册同一设备，即可一键下发响铃；或直接向手机发送 `FINDMYPHONE#RING#{安全码}`。
+5. 如需访问控制，后端设置 `PANEL_TOKEN`，并在面板顶部「云端访问令牌」中输入（只保存在浏览器本地）。
+
+### 10.2 短信格式与行为
+
+固定格式：`FINDMYPHONE#RING#6位安全码`（App 中可一键复制）。校验通过才响铃；格式或安全码错误不响铃、无回执。短信保留在收件箱，不拦截、不删除。30 秒内重复广播会去重。
+
+### 10.3 云端接口
+
+基址为 `http(s)://<host>/api`，接口清单见 `backend/README.md`。要点：
+
+- 设备身份：`Authorization: Bearer {securityCode}`；服务端只存 scrypt 哈希。
+- 待处理指令：`GET /devices/{deviceId}/pending-command?battery=73`，同时更新 `lastSeenAt` 与电量。
+- 确认：`POST /devices/{deviceId}/ack` 携带 `commandId`，重复调用返回 `already: true`，不会重复触发。
+- 指令 24 小时未确认自动转 `TIMED_OUT`；面板下发支持 `Idempotency-Key` 防重复。
+- 设备安全码在云端以 AES-GCM 加密保存（`DATA_ENCRYPTION_KEY` 或自动生成的 `backend/data/.key`），面板据此生成可复制的短信内容。
+
+### 10.4 闹钟轮询兜底
+
+`AlarmManager.setExactAndAllowWhileIdle`，间隔 5–60 分钟（默认 10）。每次唤醒先重新注册下一次闹钟，再做一次短 HTTPS 查询；命中 `RING` 复用 `Ringer` 响铃 10 秒并确认，随后退出，不保持长连接或前台服务。开机与应用更新后由 `BootReceiver` 重建闹钟；未获精确闹钟权限时降级为近似唤醒。
+
+### 10.5 控制面板
+
+位于 `panel/public`，由后端同源托管，无需单独部署：
+
+- 设备卡片：名称、设备 ID、在线状态、最后心跳、电量、安全码与短信内容一键复制。
+- 注册表单：可生成设备 ID/6 位安全码，需与手机 App 一致。
+- 响铃下发：写入统一指令记录，历史中显示 `SENT` → `ACKNOWLEDGED` / `TIMED_OUT`，并标注来源。
+- 每 5 秒刷新，仅在页面可见且无在途请求时进行；用 `ETag`/`If-None-Match` 跳过无变化的数据。
+- 短信触发是手机到手机直连，云端不知情，因此不会出现在指令历史中。
+
+### 10.6 权限与国产 ROM
+
+| 权限 | 用途 |
+|---|---|
+| `RECEIVE_SMS` | 接收系统短信广播（Android 6+ 运行时申请） |
+| `POST_NOTIFICATIONS` | Android 13+ 显示高优先级提醒 |
+| `SCHEDULE_EXACT_ALARM` | Android 12+ 精确闹钟；App 内可跳转系统设置开启 |
+| `WAKE_LOCK` | 响铃期间保持短时唤醒 |
+| `RECEIVE_BOOT_COMPLETED` | 开机后重建轮询闹钟 |
+| `INTERNET` | 云端兜底查询与确认 |
+
+在小米/华为/OPPO/vivo 等 ROM 上，需要一次性把 App 加入自启动、短信通知与电池优化白名单，否则系统广播或闹钟可能被拦截。短信主路径不受云端可用性影响。
+
+### 10.7 验证状态
+
+- Android：`./gradlew test assembleDebug` 通过（短信解析、格式/安全码校验、去重窗口单测；Debug APK 生成）。
+- 后端：`npm test` 9 项通过（鉴权、设备隔离、幂等确认、心跳、过期、ETag、Idempotency-Key）。
+- 端到端：静态页面与 `/api` 全链路（注册 → 下发 → 轮询 → 心跳 → 确认）已通过本地脚本验证。
+- 尚未真机验证：需在至少一台国产 ROM 和一台 AOSP 环境上实测短信广播与 Doze 下的闹钟唤醒。
+
+### 10.8 故障排查
+
+- 短信不响：检查 `RECEIVE_SMS` 是否授予、ROM 是否禁用了 App 的自启动/短信通知；用 App 内「测试响铃」确认响铃执行器本身正常。
+- 轮询不生效：确认 API 基址可访问、安全码与控制面板一致、精确闹钟权限已开启；查看控制面板最后心跳是否更新。
+- 安全码丢失：Keystore 数据被清除时需重新生成，并在控制面板重新注册设备。
+- 数据备份：备份 `backend/data/store.json` 与 `backend/data/.key`（或妥善保存 `DATA_ENCRYPTION_KEY`），两者缺一不可恢复安全码明文。
+

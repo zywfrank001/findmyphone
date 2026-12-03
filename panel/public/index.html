@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>找手机 · 控制面板</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>找手机 · 控制面板</h1>
+      <p class="subtitle">短信为主 · 闹钟轮询兜底</p>
+    </div>
+    <div id="connection" class="connection connection--loading">连接中…</div>
+  </header>
+
+  <main>
+    <section id="errorBanner" class="banner banner--error" hidden></section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>云端访问令牌</h2>
+        <span class="hint">仅当服务端设置了 PANEL_TOKEN 时需要</span>
+      </div>
+      <div class="row">
+        <input id="panelToken" type="password" placeholder="留空表示无需令牌" autocomplete="off" />
+        <button id="saveToken" class="button button--ghost" type="button">保存令牌</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>设备</h2>
+        <span class="hint" id="deviceCount">0 台</span>
+      </div>
+      <div id="devices" class="device-grid">
+        <div class="empty">还没有设备，先在手机 App 中查看设备 ID 与安全码，再到下方注册。</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>注册设备</h2>
+        <span class="hint">安全码与手机 App 保持一致（6 位数字）</span>
+      </div>
+      <form id="registerForm" class="form-grid">
+        <label>
+          <span>设备名称</span>
+          <input id="newName" maxlength="80" placeholder="例如：我的手机" required />
+        </label>
+        <label>
+          <span>设备 ID</span>
+          <div class="inline">
+            <input id="newDeviceId" placeholder="粘贴 App 中显示的设备 ID" required />
+            <button id="generateId" class="button button--ghost" type="button">生成</button>
+          </div>
+        </label>
+        <label>
+          <span>安全码</span>
+          <div class="inline">
+            <input id="newCode" inputmode="numeric" maxlength="6" placeholder="6 位数字" required />
+            <button id="generateCode" class="button button--ghost" type="button">生成</button>
+          </div>
+        </label>
+        <div class="form-actions">
+          <button class="button button--primary" type="submit">注册设备</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>指令历史</h2>
+        <span class="hint">短信触发不经过云端，因此不会出现在历史中</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>发送时间</th><th>设备</th><th>状态</th><th>来源</th><th>确认时间</th></tr>
+          </thead>
+          <tbody id="commands">
+            <tr><td colspan="5" class="empty">暂无指令</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
