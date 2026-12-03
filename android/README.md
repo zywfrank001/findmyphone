@@ -12,6 +12,8 @@ cd android
 
 产物：`android/app/build/outputs/apk/debug/app-debug.apk`。
 
+Debug 包额外允许明文 HTTP，方便真机连接同一局域网内的 `http://<电脑IP>:8787/api`；Release 包不开放，公网请配置 HTTPS。
+
 ## 首次配对
 
 1. 安装后打开 App，自动生成本机 `deviceId` 和 6 位 `securityCode`，保存在应用私有存储中。
