@@ -20,7 +20,8 @@ data class DeviceConfig(
     val deviceId: String,
     val securityCode: String,
     val apiBaseUrl: String,
-    val pollIntervalMinutes: Int
+    val pollIntervalMinutes: Int,
+    val callTriggerEnabled: Boolean = true
 )
 
 object ConfigStore {
@@ -30,6 +31,7 @@ object ConfigStore {
     private const val KEY_CODE_IV = "security_code_iv"
     private const val KEY_API_BASE = "api_base_url"
     private const val KEY_POLL_MINUTES = "poll_interval_minutes"
+    private const val KEY_CALL_TRIGGER = "call_trigger_enabled"
     private const val KEYSTORE_ALIAS = "findmyphone_security_code_key"
     private const val GCM_TAG_BITS = 128
     private const val IV_BYTES = 12
@@ -37,6 +39,7 @@ object ConfigStore {
     // Placeholder: must be replaced with your own backend base URL in the app UI.
     const val DEFAULT_API_BASE = "https://example.invalid"
     const val DEFAULT_POLL_MINUTES = 10
+    const val DEFAULT_CALL_TRIGGER = true
 
     fun hasDevice(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DEVICE_ID, null)?.isNotBlank() == true
@@ -47,7 +50,8 @@ object ConfigStore {
             deviceId = prefs.getString(KEY_DEVICE_ID, "") ?: "",
             securityCode = readCode(context, prefs),
             apiBaseUrl = prefs.getString(KEY_API_BASE, DEFAULT_API_BASE) ?: DEFAULT_API_BASE,
-            pollIntervalMinutes = prefs.getInt(KEY_POLL_MINUTES, DEFAULT_POLL_MINUTES)
+            pollIntervalMinutes = prefs.getInt(KEY_POLL_MINUTES, DEFAULT_POLL_MINUTES),
+            callTriggerEnabled = prefs.getBoolean(KEY_CALL_TRIGGER, DEFAULT_CALL_TRIGGER)
         )
     }
 
@@ -60,6 +64,7 @@ object ConfigStore {
             .putString(KEY_CODE_IV, encrypted?.second)
             .putString(KEY_API_BASE, config.apiBaseUrl.trim())
             .putInt(KEY_POLL_MINUTES, config.pollIntervalMinutes.coerceIn(5, 60))
+            .putBoolean(KEY_CALL_TRIGGER, config.callTriggerEnabled)
             .apply()
     }
 

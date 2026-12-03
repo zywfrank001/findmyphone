@@ -191,6 +191,7 @@ object Ringer {
             .setContentText(
                 when (source) {
                     "SMS" -> "短信触发"
+                    "CALL" -> "来电触发"
                     "TEST" -> "手动测试"
                     else -> "云端轮询指令触发"
                 }
